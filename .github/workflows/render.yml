@@ -19,16 +19,34 @@ jobs:
     steps:
       - name: Fetch scene
         run: |
-          curl -sL -o planet_v14.py https://raw.githubusercontent.com/omegathor3-afk/saturn-film-render/main/planet_v14.py
-          curl -sL -o render_slice.sh https://raw.githubusercontent.com/omegathor3-afk/saturn-film-render/main/render_slice.sh
+          curl -fL --retry 5 --retry-delay 5 --retry-all-errors -o planet_v14.py https://raw.githubusercontent.com/omegathor3-afk/saturn-film-render/main/planet_v14.py
+          curl -fL --retry 5 --retry-delay 5 --retry-all-errors -o render_slice.sh https://raw.githubusercontent.com/omegathor3-afk/saturn-film-render/main/render_slice.sh
           wc -c planet_v14.py render_slice.sh
+      - name: Cache Blender tarball
+        id: bcache
+        uses: actions/cache@v4
+        with:
+          path: ~/blender.tar.xz
+          key: blender-4.5.18-linux-x64-tar
       - name: Install Blender
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq xz-utils libxrender1 libxi6 libxxf86vm1 libxfixes3 libgl1 libsm6
-          curl -sL -o /tmp/b.tar.xz https://download.blender.org/release/Blender4.5/blender-4.5.18-linux-x64.tar.xz
+          sudo apt-get update -qq || true
+          sudo apt-get install -y -qq xz-utils libxrender1 libxi6 libxxf86vm1 libxfixes3 libgl1 libsm6 || true
+          if [ ! -f "$HOME/blender.tar.xz" ]; then
+            ok=0
+            for URL in \
+              https://download.blender.org/release/Blender4.5/blender-4.5.18-linux-x64.tar.xz \
+              https://mirror.clarkson.edu/blender/release/Blender4.5/blender-4.5.18-linux-x64.tar.xz \
+              https://ftp.halifax.rwth-aachen.de/blender/release/Blender4.5/blender-4.5.18-linux-x64.tar.xz ; do
+              echo "trying $URL"
+              if curl -fL --retry 5 --retry-delay 5 --retry-all-errors -o "$HOME/blender.tar.xz" "$URL" && xz -t "$HOME/blender.tar.xz" ; then ok=1; break; fi
+              rm -f "$HOME/blender.tar.xz"
+            done
+            if [ "$ok" != "1" ]; then echo "blender download failed"; exit 1; fi
+          fi
+          xz -t "$HOME/blender.tar.xz" || { rm -f "$HOME/blender.tar.xz"; echo "cached tarball corrupt"; exit 1; }
           sudo mkdir -p /opt/blender
-          sudo tar -xf /tmp/b.tar.xz -C /opt/blender --strip-components=1
+          sudo tar -xf "$HOME/blender.tar.xz" -C /opt/blender --strip-components=1
           /opt/blender/blender --version | head -2
       - name: Render chunk
         env:
@@ -46,5 +64,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: frames-${{ matrix.chunk }}
-          path: out/frames
-          if-no-files-found: warn
+          path: frames/
+          if-no-files-found: error
