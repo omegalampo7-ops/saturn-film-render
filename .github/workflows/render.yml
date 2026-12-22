@@ -5,6 +5,18 @@ on:
       total_frames:
         description: frames to render
         default: "240"
+      samples:
+        description: cycles samples
+        default: "24"
+      resx:
+        description: resolution x
+        default: "720"
+      resy:
+        description: resolution y
+        default: "1280"
+      only_frame:
+        description: render only this single frame (empty = full range)
+        default: ""
 permissions:
   contents: read
 jobs:
@@ -52,7 +64,19 @@ jobs:
         env:
           TOTAL: ${{ github.event.inputs.total_frames }}
           CHUNK: ${{ matrix.chunk }}
+          SAMPLES: ${{ github.event.inputs.samples }}
+          RESX: ${{ github.event.inputs.resx }}
+          RESY: ${{ github.event.inputs.resy }}
+          ONLY: ${{ github.event.inputs.only_frame }}
         run: |
+          if [ -n "$ONLY" ]; then
+            if [ "$CHUNK" != "0" ]; then echo "single frame mode, nothing to do"; exit 0; fi
+            TOTAL=1; PER=1; FSTART=$ONLY; FEND=$ONLY
+            echo "single frame $ONLY at ${RESX}x${RESY} / ${SAMPLES} samples"
+            chmod +x ./render_slice.sh
+            FSTART=$FSTART FEND=$FEND SAMPLES=$SAMPLES RESX=$RESX RESY=$RESY ./render_slice.sh
+            exit 0
+          fi
           PER=$(( (TOTAL + 29) / 30 ))
           FSTART=$(( CHUNK * PER + 1 ))
           FEND=$(( FSTART + PER - 1 ))
@@ -60,7 +84,7 @@ jobs:
           if [ "$FSTART" -gt "$TOTAL" ]; then echo "nothing to do"; exit 0; fi
           echo "chunk $CHUNK frames $FSTART..$FEND"
           chmod +x ./render_slice.sh
-          FSTART=$FSTART FEND=$FEND SAMPLES=24 RESX=720 RESY=1280 ./render_slice.sh
+          FSTART=$FSTART FEND=$FEND SAMPLES=$SAMPLES RESX=$RESX RESY=$RESY ./render_slice.sh
       - uses: actions/upload-artifact@v4
         with:
           name: frames-${{ matrix.chunk }}
